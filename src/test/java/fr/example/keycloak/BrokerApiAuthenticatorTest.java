@@ -69,6 +69,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Rejoue le parcours OIDC contre la distribution Keycloak démarrée par le framework.
  * L'IdP et l'API sont simulés localement. Le flux Post Login et la session sont gérés par Keycloak.
+ * ServerConfig déploie l'extension compilée et ajoute le certificat de l'API au magasin de confiance du serveur.
  */
 @KeycloakIntegrationTest(config = BrokerApiAuthenticatorTest.ServerConfig.class)
 class BrokerApiAuthenticatorTest {
@@ -81,19 +82,30 @@ class BrokerApiAuthenticatorTest {
     private static final String ACCESS_TOKEN = "upstream-access-token";
     private static final String RESULT = "{\"organisation\":\"Équipe A\"}";
 
-    // Chaque scénario reçoit un realm neuf, avec ses propres utilisateurs et sessions.
+    // AppRealmConfig crée le client OIDC utilisé pour démarrer la connexion.
+    // Le cycle METHOD isole les utilisateurs et les sessions dans un realm par scénario.
+    // realm.admin() donne accès à l'API d'administration pour configurer le flux et l'IdP.
     @InjectRealm(config = AppRealmConfig.class, lifecycle = LifeCycle.METHOD)
     ManagedRealm realm;
 
+    // Cette injection sélectionne TlsConfig pour activer HTTPS sur le serveur de test.
+    // Les cookies Secure de Keycloak peuvent ainsi accompagner les redirections de connexion.
     @InjectCertificates(config = TlsConfig.class)
     ManagedCertificates certificates;
 
+    // Le framework fournit le serveur HTTP local de l'IdP simulé et gère son cycle de vie.
+    // Le test y ajoute ses routes /authorize et /token.
     @InjectHttpServer
     HttpServer upstream;
 
+    // L'IdP du framework partage ce serveur HTTP. Il signe l'ID token et publie
+    // sa clé de vérification sur /idp/jwks pour que Keycloak puisse valider la signature.
     @InjectOAuthIdentityProvider
     OAuthIdentityProvider oidc;
 
+    // Ce client exécute la lecture de UserSessionNotes dans le serveur Keycloak.
+    // permittedPackages autorise le chargement du code de test de ce package.
+    // Le cycle METHOD rattache cette lecture au realm créé pour le scénario en cours.
     @InjectRunOnServer(permittedPackages = "fr.example.keycloak", lifecycle = LifeCycle.METHOD)
     RunOnServerClient runOnServer;
 
